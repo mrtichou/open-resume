@@ -57,11 +57,41 @@ export function duplicatePreset(resume: Resume, presetId: string, name: string, 
   if (!source || !trimmed) return undefined;
   const copy: Preset = { ...structuredClone(source), id, name: trimmed };
   resume.variants!.presets.push(copy);
+  // The copy aims at the same target role, so it starts with the same translations of it.
+  for (const translation of Object.values(resume.variants!.translations)) {
+    for (const map of [translation.presetHeadlines, translation.presetHeadlineSources]) {
+      if (map && Object.hasOwn(map, source.id)) map[id] = map[source.id];
+    }
+  }
   return copy;
 }
 
 export function deletePreset(resume: Resume, presetId: string): void {
-  if (resume.variants) resume.variants.presets = resume.variants.presets.filter(preset => preset.id !== presetId);
+  if (!resume.variants) return;
+  resume.variants.presets = resume.variants.presets.filter(preset => preset.id !== presetId);
+  for (const translation of Object.values(resume.variants.translations)) prunePresetHeadlines(translation, id => id !== presetId);
+}
+
+/** Drops the translated target roles of the presets that `keep` rejects, and the maps once empty. */
+function prunePresetHeadlines(translation: Translation, keep: (presetId: string) => boolean): void {
+  for (const key of ['presetHeadlines', 'presetHeadlineSources'] as const) {
+    const map = translation[key];
+    if (!map) continue;
+    for (const presetId of Object.keys(map)) if (!keep(presetId)) delete map[presetId];
+    if (Object.keys(map).length === 0) delete translation[key];
+  }
+}
+
+/**
+ * Sets the target role a preset shows. A blank value gives the preset the profile's own again.
+ * Translations are kept: retyping a role passes through blank, and their fingerprints already
+ * tell when they no longer answer the new text.
+ */
+export function setPresetHeadline(resume: Resume, presetId: string, value: string): void {
+  const preset = findPreset(resume, presetId);
+  if (!preset) return;
+  if (value.trim()) preset.headline = value;
+  else delete preset.headline;
 }
 
 /** Sets what a preset does with an item. "default" removes the entry so new fields stay inherited. */
@@ -174,12 +204,12 @@ export function remapVariantIds(variants: Variants, sectionIds: ReadonlyMap<stri
     ...variants,
     presets: variants.presets.map(preset => {
       const sections = withoutEmpty(remap(preset.sections, sectionIds));
-      return { id: preset.id, name: preset.name, items: remap(preset.items, itemIds), ...(sections ? { sections } : {}) };
+      return { id: preset.id, name: preset.name, ...(preset.headline ? { headline: preset.headline } : {}), items: remap(preset.items, itemIds), ...(sections ? { sections } : {}) };
     }),
     translations: Object.fromEntries(Object.entries(variants.translations).map(([locale, translation]) => {
       const sections = withoutEmpty(remap(translation.sections, sectionIds));
       const items = withoutEmpty(remap(translation.items, itemIds));
-      return [locale, { ...(translation.profile ? { profile: translation.profile } : {}), ...(translation.profileSources ? { profileSources: translation.profileSources } : {}), ...(sections ? { sections } : {}), ...(items ? { items } : {}) }];
+      return [locale, { ...(translation.profile ? { profile: translation.profile } : {}), ...(translation.profileSources ? { profileSources: translation.profileSources } : {}), ...(translation.presetHeadlines ? { presetHeadlines: translation.presetHeadlines } : {}), ...(translation.presetHeadlineSources ? { presetHeadlineSources: translation.presetHeadlineSources } : {}), ...(sections ? { sections } : {}), ...(items ? { items } : {}) }];
     })),
   };
 }
@@ -206,7 +236,9 @@ export function pruneVariants(resume: Resume): void {
       if (Object.keys(preset.sections).length === 0) delete preset.sections;
     }
   }
+  const presetIds = new Set(variants.presets.map(preset => preset.id));
   for (const translation of Object.values(variants.translations)) {
+    prunePresetHeadlines(translation, presetId => presetIds.has(presetId));
     if (translation.sections) for (const sectionId of Object.keys(translation.sections)) if (!sectionIds.has(sectionId)) delete translation.sections[sectionId];
     if (!translation.items) continue;
     for (const [itemId, itemTranslation] of Object.entries(translation.items)) {

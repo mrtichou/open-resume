@@ -1,7 +1,9 @@
 import type { ItemText, Resume, Translation } from '../types.ts';
+import type { TranslationRow } from './translation-rows.ts';
 import { parseStoredFingerprint, storedFingerprint } from './fingerprint.ts';
 import { isLocale } from './validation.ts';
-import { ensureVariants, tidyItemTranslation } from './variants-edit.ts';
+import { ensureVariants, findPreset, tidyItemTranslation } from './variants-edit.ts';
+import { toStoredValue } from './version-fields.ts';
 
 /**
  * Editing helpers for the translations of a resume. Like the other variants helpers
@@ -69,6 +71,24 @@ export function setProfileTranslation(resume: Resume, locale: string, field: Pro
   if (!translation.profileSources) delete translation.profileSources;
 }
 
+/** Sets or removes the translation of the target role a preset declares. */
+export function setPresetHeadlineTranslation(resume: Resume, locale: string, presetId: string, value: string, source?: string, machine = false): void {
+  if (!isSafeKey(presetId) || !findPreset(resume, presetId)) return;
+  const translation = translationFor(resume, locale);
+  if (!translation) return;
+  if (value.trim()) {
+    (translation.presetHeadlines ??= {})[presetId] = value;
+    if (source !== undefined) translation.presetHeadlineSources = withHash(translation.presetHeadlineSources, presetId, storedFingerprint(source, machine));
+  } else {
+    if (translation.presetHeadlines) {
+      delete translation.presetHeadlines[presetId];
+      if (Object.keys(translation.presetHeadlines).length === 0) delete translation.presetHeadlines;
+    }
+    translation.presetHeadlineSources = withHash(translation.presetHeadlineSources, presetId, undefined);
+  }
+  if (!translation.presetHeadlineSources) delete translation.presetHeadlineSources;
+}
+
 export function setSectionLabelTranslation(resume: Resume, locale: string, sectionId: string, value: string, source?: string, machine = false): void {
   const translation = translationFor(resume, locale);
   if (!translation || !isSafeKey(sectionId) || !resume.sections.some(section => section.id === sectionId)) return;
@@ -121,6 +141,7 @@ export interface TranslationTarget {
   sectionId?: string;
   itemId?: string;
   versionId?: string;
+  presetId?: string;
 }
 
 /**
@@ -131,7 +152,12 @@ export interface TranslationTarget {
 function updateStoredFingerprint(resume: Resume, locale: string, target: TranslationTarget, update: (current: string | undefined) => string | undefined): void {
   const translation = resume.variants && Object.hasOwn(resume.variants.translations, locale) ? resume.variants.translations[locale] : undefined;
   if (!translation) return;
-  if (target.scope === 'profile') {
+  if (target.scope === 'profile' && target.presetId) {
+    const presetId = target.presetId;
+    if (!isSafeKey(presetId) || !translation.presetHeadlines || !Object.hasOwn(translation.presetHeadlines, presetId)) return;
+    translation.presetHeadlineSources = withHash(translation.presetHeadlineSources, presetId, update(translation.presetHeadlineSources?.[presetId]));
+    if (!translation.presetHeadlineSources) delete translation.presetHeadlineSources;
+  } else if (target.scope === 'profile') {
     if (!translation.profile?.[target.field as ProfileField]) return;
     translation.profileSources = withHash(translation.profileSources, target.field, update(translation.profileSources?.[target.field]));
     if (!translation.profileSources) delete translation.profileSources;
@@ -178,4 +204,12 @@ export function setItemSame(resume: Resume, locale: string, itemId: string, same
   if (same) entry.same = true;
   else delete entry.same;
   tidyItemTranslation(translation, itemId);
+}
+
+/** Stores the text typed (or translated automatically) for one row of the translation panel. */
+export function writeTranslationRow(resume: Resume, locale: string, row: TranslationRow, value: string, machine: boolean): void {
+  if (row.scope === 'profile' && row.presetId) setPresetHeadlineTranslation(resume, locale, row.presetId, value, row.source, machine);
+  else if (row.scope === 'profile') setProfileTranslation(resume, locale, row.field as ProfileField, value, row.source, machine);
+  else if (row.scope === 'section') setSectionLabelTranslation(resume, locale, row.sectionId!, value, row.source, machine);
+  else setItemTranslation(resume, locale, row.itemId!, row.versionId ?? null, row.field as keyof ItemText, toStoredValue(row.input, value) as never, row.source, machine);
 }

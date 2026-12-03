@@ -36,6 +36,9 @@ export interface ItemTranslation {
 export interface Translation {
   profile?: Partial<Pick<ResumeProfile, 'headline' | 'city' | 'status'>>;
   profileSources?: Record<string, string>;   // fingerprints of the profile texts when translated
+  // Translations of the target roles that presets declare, by preset id, and their fingerprints.
+  presetHeadlines?: Record<string, string>;
+  presetHeadlineSources?: Record<string, string>;
   sections?: Record<string, { label?: string; source?: string }>;
   items?: Record<string, ItemTranslation>;
 }
@@ -44,6 +47,7 @@ export interface PresetItemChoice { hidden?: boolean; version?: string }
 // listed shows the item's default content.
 export interface Preset {
   id: string; name: string;
+  headline?: string;                         // target role shown by this preset; absent or blank = the profile's
   items: Record<string, PresetItemChoice>;
   sections?: Record<string, { hidden?: boolean }>;
 }

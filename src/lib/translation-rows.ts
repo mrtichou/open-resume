@@ -22,6 +22,8 @@ export interface TranslationRow {
   itemId?: string;
   /** Set when the text is a version's own wording rather than the item's. */
   versionId?: string;
+  /** Set when the text is the target role of a preset. */
+  presetId?: string;
   source: string;
   translated: string;
   /** The text is written in the source but not yet translated, and the item is not marked as "same". */
@@ -87,11 +89,17 @@ export function buildTranslationRows(resume: Resume, locale: string): Translatio
   const rows: TranslationRow[] = [];
   const own = <T,>(record: Record<string, T> | undefined, key: string) => record && Object.hasOwn(record, key) ? record[key] : undefined;
 
+  const profileRow = (key: string, field: string, label: string, source: string, translated: string, stored: string | undefined, presetId?: string): TranslationRow =>
+    ({ key, scope: 'profile', field, label, input: 'line', ...(presetId ? { presetId } : {}), source, translated, missing: !isFilled(translated), stale: isStale(translated, source, stored), machine: isMachine(translated, stored), optional: false });
   for (const [field, label] of PROFILE_FIELDS) {
     const source = resume.profile[field];
-    if (!isFilled(source)) continue;
-    const translated = translation?.profile?.[field] ?? '';
-    rows.push({ key: `profile:${field}`, scope: 'profile', field, label, input: 'line', source, translated, missing: !isFilled(translated), stale: isStale(translated, source, own(translation?.profileSources, field)), machine: isMachine(translated, own(translation?.profileSources, field)), optional: false });
+    if (isFilled(source)) rows.push(profileRow(`profile:${field}`, field, label, source, translation?.profile?.[field] ?? '', own(translation?.profileSources, field)));
+    if (field !== 'headline') continue;
+    // The target roles of the presets follow the profile's, so the translator sees them together.
+    for (const preset of resume.variants?.presets ?? []) {
+      if (!isFilled(preset.headline ?? '')) continue;
+      rows.push(profileRow(`profile:headline:preset:${preset.id}`, field, label, preset.headline!, own(translation?.presetHeadlines, preset.id) ?? '', own(translation?.presetHeadlineSources, preset.id), preset.id));
+    }
   }
 
   for (const section of resume.sections) {

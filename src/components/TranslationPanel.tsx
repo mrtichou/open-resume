@@ -104,6 +104,7 @@ export function TranslationPanel({ FieldInput }: { FieldInput: ComponentType<Fie
       {group.rows.map(row => <div key={row.key} className={cn('flex flex-col gap-1 rounded-md border p-2', row.missing ? 'border-amber-400 bg-amber-50/60' : row.stale ? 'border-sky-400 bg-sky-50/60' : row.machine ? 'border-violet-400 bg-violet-50/60' : 'border-border')} data-untranslated={row.missing || undefined} data-stale={row.stale || undefined} data-machine={row.machine || undefined}>
         <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
           <span>{t(row.label)}</span>
+          {row.presetId && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-normal text-primary">{variants.presets.find(preset => preset.id === row.presetId)?.name}</span>}
           {row.versionId && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-normal text-primary">{variants.versionName(row.itemId!, row.versionId)}</span>}
           {row.missing && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">{t('Not translated')}</span>}
           {row.optional && !row.translated.trim() && <span className="text-[10px] font-normal text-muted-foreground">{t('Optional: may stay as it is')}</span>}

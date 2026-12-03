@@ -42,14 +42,14 @@ import { ContentLanguageProvider,useTheme } from '../lib/theme.tsx';
 import { useEditorHistory } from '../lib/use-editor-history.ts';
 import { cn } from '../lib/utils.ts';
 import { errorMessage,isEditorDocument } from '../lib/validation.ts';
-import type { EditorDocument,ItemText,Resume,ResumeItem as ResumeItemData,ResumeProfile,ResumeSection as ResumeSectionData,ResumeSettings,SectionType,Setter,Translate } from '../types.ts';
+import type { EditorDocument,ItemText,Preset,Resume,ResumeItem as ResumeItemData,ResumeProfile,ResumeSection as ResumeSectionData,ResumeSettings,SectionType,Setter,Translate } from '../types.ts';
 import { ItemPresetBadge,ItemVersionsEditor } from '../components/ItemVariants.tsx';
 import type { FieldInputProps } from '../components/ItemVariants.tsx';
 import { PresetBar } from '../components/PresetBar.tsx';
 import { useActivePreset } from '../lib/use-active-preset.ts';
 import { useVariants,VariantsProvider } from '../lib/variants-context.ts';
 import type { VariantsApi } from '../lib/variants-context.ts';
-import { addItemVersion,createPreset,deleteItemVersion,deletePreset,duplicatePreset,findPreset,pruneVariants,renameItemVersion,renamePreset,setItemChoice,setSectionHidden,setVersionField } from '../lib/variants-edit.ts';
+import { addItemVersion,createPreset,deleteItemVersion,deletePreset,duplicatePreset,findPreset,pruneVariants,renameItemVersion,renamePreset,setItemChoice,setPresetHeadline,setSectionHidden,setVersionField } from '../lib/variants-edit.ts';
 import { getSummaryBody,toRichHtml } from '../lib/resume-content.ts';
 import { DEFAULT_SOURCE_LOCALE,resolveResume } from '../lib/variants.ts';
 import { languageName } from '../components/LanguageBar.tsx';
@@ -64,7 +64,7 @@ import { exportWarnings } from '../lib/export-warnings.ts';
 import { RESUME_SECTION_LABELS } from '../resume-locales.ts';
 import { effectiveLocale,outputSummary,sectionTitleLanguage } from '../lib/view-rules.ts';
 import { useActiveLocale } from '../lib/use-active-locale.ts';
-import { addTranslationLocale,markTranslationCurrent,markTranslationReviewed,removeTranslationLocale,setItemSame,setItemTranslation,setProfileTranslation,setSectionLabelTranslation,setSourceLocale } from '../lib/translation-edit.ts';
+import { addTranslationLocale,markTranslationCurrent,markTranslationReviewed,removeTranslationLocale,setItemSame,setSourceLocale,writeTranslationRow } from '../lib/translation-edit.ts';
 import { buildTranslationRows,isItemMarkedSame } from '../lib/translation-rows.ts';
 import type { TranslationRow } from '../lib/translation-rows.ts';
 import { linesToRichHtml,toStoredValue } from '../lib/version-fields.ts';
@@ -619,6 +619,7 @@ export default function Editor({ resumeId }: {resumeId:string}) {
     deleteActivePreset: () => { if (!presetId) return; updateResume((d) => deletePreset(d, presetId)); selectPreset(null); },
     choiceFor: (itemId) => presetId ? findPreset(resume, presetId)?.items[itemId] : undefined,
     setChoice: (itemId, choice) => { if (presetId) updateResume((d) => setItemChoice(d, presetId, itemId, choice)); },
+    setPresetHeadline: (value) => { if (presetId) updateResume((d) => setPresetHeadline(d, presetId, value), `preset-headline:${presetId}`); },
     isSectionHidden: (sectionId) => Boolean(presetId && findPreset(resume, presetId)?.sections?.[sectionId]?.hidden),
     setSectionHidden: (sectionId, hidden) => { if (presetId) updateResume((d) => setSectionHidden(d, presetId, sectionId, hidden)); },
     addVersion: (itemId, name) => updateResume((d) => { addItemVersion(d, itemId, name, uid()); }),
@@ -1010,6 +1011,8 @@ function SettingSlider({ label, value, min, max, step, suffix = '', onChange }: 
 function ProfileEditor({ profile, onProfile, onAvatar }: {profile:ResumeProfile;onProfile:(field:keyof ResumeProfile,value:string) => void;onAvatar:(file:File | undefined) => void}) {
   const { lang, t } = useTheme();
   const avatarSrc = resolveResumeAvatar(profile.avatar);
+  const variants = useVariants();
+  const preset = variants?.presets.find(candidate => candidate.id === variants.presetId);
   return <section className="editor-profile">
     <h2>{t('Profile information')}</h2>
     <div className="editor-photo-row"><img src={avatarSrc} alt={t('Profile photo')} /><label className="editor-photo-control">{visualText(lang, 'photo')}<input aria-label={visualText(lang, 'photo')} type="file" accept="image/*" onChange={event => onAvatar(event.target.files?.[0])} /></label><span className="text-xs text-muted-foreground">{t('Photo optional')}</span></div>
@@ -1021,11 +1024,22 @@ function ProfileEditor({ profile, onProfile, onAvatar }: {profile:ResumeProfile;
       <Field label={t('Personal website')} value={profile.website} onChange={value => onProfile('website', value)} />
       <Field label={t('Current city')} value={profile.city} onChange={value => onProfile('city', value)} />
     </FieldGroup>
+    {preset && <PresetHeadlineField preset={preset} defaultHeadline={profile.headline} />}
     <details className="editor-profile-extra"><summary>{t('Additional details')}</summary><FieldGroup className="editor-profile-fields">
       <Field label={t('Date of birth')} value={profile.birthday} onChange={value => onProfile('birthday', value)} />
       <Field label={t('Current status')} value={profile.status} onChange={value => onProfile('status', value)} />
     </FieldGroup></details>
   </section>;
+}
+
+/** The target role of the active preset, next to the profile's: left empty, the preset shows the profile's. */
+function PresetHeadlineField({ preset, defaultHeadline }: {preset:Preset;defaultHeadline:string}) {
+  const { t } = useTheme();
+  const variants = useVariants();
+  return <div className="mt-3 flex flex-col gap-1 rounded-md border border-primary/30 bg-primary/5 p-2">
+    <Field label={t('Target role in the preset "{name}"', { name: preset.name })} value={preset.headline ?? ''} placeholder={defaultHeadline} onChange={value => variants?.setPresetHeadline(value)} />
+    <p className="text-xs leading-5 text-muted-foreground">{t('Leave empty to show the default target role above.')}</p>
+  </div>;
 }
 
 function SectionEditor({ section, index, total, activeItemId, onSection, onItem, onAddItem, onDeleteSection, onDeleteItem, onMoveSection, onActiveItem }: {section:ResumeSectionData;index:number;total:number;activeItemId?:string | null;onSection:(id:string,patch:Partial<ResumeSectionData>) => void;onItem:(sectionId:string,itemId:string,patch:Partial<ResumeItemData>) => void;onAddItem:(section:ResumeSectionData) => void;onDeleteSection:(id:string) => void;onDeleteItem:(sectionId:string,itemId:string) => void;onMoveSection:(id:string,direction:number) => void;onActiveItem:(id:string) => void}) {
@@ -1500,12 +1514,6 @@ function ModuleManager({ resume, onClose, onAddSection, onSection, onMoveSection
 }
 
 // Writes the translation typed (or machine-produced) for one row, remembering which source text it answers.
-function writeTranslationRow(d: Resume, locale: string, row: TranslationRow, value: string, machine: boolean) {
-  if (row.scope === 'profile') setProfileTranslation(d, locale, row.field as 'headline' | 'city' | 'status', value, row.source, machine);
-  else if (row.scope === 'section') setSectionLabelTranslation(d, locale, row.sectionId!, value, row.source, machine);
-  else setItemTranslation(d, locale, row.itemId!, row.versionId ?? null, row.field as never, toStoredValue(row.input, value) as never, row.source, machine);
-}
-
 function getItemTitle(section: ResumeSectionData, item: ResumeItemData, t: Translate) {
   const kind = SECTION_TEMPLATES[section.type]?.kind;
   if (kind === 'education') return item.school || t('Untitled school');

@@ -53,6 +53,6 @@ export function PresetBar() {
       <Button type="button" variant="destructive" size="sm" onClick={confirm}>{t('Delete')}</Button>
       <Button type="button" variant="ghost" size="sm" onClick={cancel}>{t('Cancel')}</Button>
     </div>}
-    <p className="text-xs leading-5 text-muted-foreground">{active ? t('The preview and the exports use this preset.') : t('Create a preset to hide items, or show another version of them, for a specific job.')}</p>
+    <p className="text-xs leading-5 text-muted-foreground">{active ? t('The preview and the exports use this preset.') : t('Create a preset to change the target role, hide items or show another version of them, for a specific job.')}</p>
   </section>;
 }

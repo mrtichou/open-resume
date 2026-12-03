@@ -19,6 +19,8 @@ export interface VariantsApi {
   /** What the active preset does with an item (undefined = default content). */
   choiceFor(itemId: string): PresetItemChoice | undefined;
   setChoice(itemId: string, choice: ItemChoice): void;
+  /** Sets the target role the active preset shows; blank gives it the profile's own again. */
+  setPresetHeadline(value: string): void;
   isSectionHidden(sectionId: string): boolean;
   setSectionHidden(sectionId: string, hidden: boolean): void;
   addVersion(itemId: string, name: string): void;

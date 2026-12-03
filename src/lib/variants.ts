@@ -39,6 +39,8 @@ export interface MissingTranslation {
   itemId?: string;
   /** Set when the untranslated text belongs to a version rather than to the item itself. */
   versionId?: string;
+  /** Set when the untranslated text is the target role of a preset rather than the profile's. */
+  presetId?: string;
 }
 export interface ResolvedResume {
   resume: Resume;
@@ -147,12 +149,16 @@ export function resolveResume(source: Resume, options: ResolveOptions = {}): Res
   const missing: MissingTranslation[] = [];
 
   const profile: ResumeProfile = { ...source.profile };
+  // A preset may aim at another target role. Its translation is its own: the profile's would name a different job.
+  const presetHeadline = preset && isFilled(preset.headline) ? preset.headline as string : undefined;
+  if (presetHeadline !== undefined) profile.headline = presetHeadline;
   if (translating) {
     for (const field of TRANSLATABLE_PROFILE_FIELDS) {
       if (!isFilled(profile[field])) continue;
-      const translated = translation?.profile?.[field];
+      const fromPreset = field === 'headline' && presetHeadline !== undefined;
+      const translated = fromPreset ? own(translation?.presetHeadlines, preset!.id) : translation?.profile?.[field];
       if (isFilled(translated)) profile[field] = translated as string;
-      else missing.push({ scope: 'profile', field });
+      else missing.push({ scope: 'profile', field, ...(fromPreset ? { presetId: preset!.id } : {}) });
     }
   }
 

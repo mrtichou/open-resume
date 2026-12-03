@@ -69,11 +69,13 @@ function isTranslation(value: unknown): value is Translation {
   return isRecord(value)
     && (value.profile === undefined || isProfileTranslation(value.profile))
     && (value.profileSources === undefined || isHashes(value.profileSources))
+    && (value.presetHeadlines === undefined || everyValue(value.presetHeadlines, isString))
+    && (value.presetHeadlineSources === undefined || isHashes(value.presetHeadlineSources))
     && (value.sections === undefined || everyValue(value.sections, (section): section is { label?: string; source?: string } => isRecord(section) && isOptional(section.label, isString) && (section.source === undefined || (isString(section.source) && section.source.length <= 64))))
     && (value.items === undefined || everyValue(value.items, isItemTranslation));
 }
 function isPreset(value: unknown): value is Preset {
-  return isRecord(value) && isId(value.id) && isName(value.name)
+  return isRecord(value) && isId(value.id) && isName(value.name) && isOptional(value.headline, isString)
     && everyValue(value.items, (choice): choice is { hidden?: boolean; version?: string } => isRecord(choice) && isOptional(choice.hidden, isBoolean) && isOptional(choice.version, isString))
     && (value.sections === undefined || everyValue(value.sections, (section): section is { hidden?: boolean } => isRecord(section) && isOptional(section.hidden, isBoolean)));
 }
