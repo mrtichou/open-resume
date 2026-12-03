@@ -139,6 +139,16 @@ function resolveSection(
   return { ...section, label, items };
 }
 
+/**
+ * The resume as the editor's own tools should read it while a preset is active: its content
+ * in the source language, with the preset's target role in place of the profile's. The very
+ * same object when the preset has none.
+ */
+export function withPresetHeadline(resume: Resume, presetId: string | null | undefined): Resume {
+  const preset = presetId ? resume.variants?.presets.find(candidate => candidate.id === presetId) : undefined;
+  return preset && isFilled(preset.headline) ? { ...resume, profile: { ...resume.profile, headline: preset.headline as string } } : resume;
+}
+
 export function resolveResume(source: Resume, options: ResolveOptions = {}): ResolvedResume {
   const variants = source.variants;
   const sourceLocale = variants?.sourceLocale ?? DEFAULT_SOURCE_LOCALE;

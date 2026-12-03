@@ -1,5 +1,6 @@
 import { ResumePreview } from '../components/ResumePreview.tsx';
 import {
+RotateCcw,
 BadgeCheck,Bold,BriefcaseBusiness,Calendar,CheckCircle2,ChevronDown,ChevronLeft,ChevronRight,
 CircleAlert,
 Download,Eraser,Eye,EyeOff,FileJson,FileText,Gauge,GraduationCap,History,Home,Wrench,
@@ -42,7 +43,7 @@ import { ContentLanguageProvider,useTheme } from '../lib/theme.tsx';
 import { useEditorHistory } from '../lib/use-editor-history.ts';
 import { cn } from '../lib/utils.ts';
 import { errorMessage,isEditorDocument } from '../lib/validation.ts';
-import type { EditorDocument,ItemText,Preset,Resume,ResumeItem as ResumeItemData,ResumeProfile,ResumeSection as ResumeSectionData,ResumeSettings,SectionType,Setter,Translate } from '../types.ts';
+import type { EditorDocument,ItemText,Resume,ResumeItem as ResumeItemData,ResumeProfile,ResumeSection as ResumeSectionData,ResumeSettings,SectionType,Setter,Translate } from '../types.ts';
 import { ItemPresetBadge,ItemVersionsEditor } from '../components/ItemVariants.tsx';
 import type { FieldInputProps } from '../components/ItemVariants.tsx';
 import { PresetBar } from '../components/PresetBar.tsx';
@@ -51,7 +52,7 @@ import { useVariants,VariantsProvider } from '../lib/variants-context.ts';
 import type { VariantsApi } from '../lib/variants-context.ts';
 import { addItemVersion,createPreset,deleteItemVersion,deletePreset,duplicatePreset,findPreset,pruneVariants,renameItemVersion,renamePreset,setItemChoice,setPresetHeadline,setSectionHidden,setVersionField } from '../lib/variants-edit.ts';
 import { getSummaryBody,toRichHtml } from '../lib/resume-content.ts';
-import { DEFAULT_SOURCE_LOCALE,resolveResume } from '../lib/variants.ts';
+import { DEFAULT_SOURCE_LOCALE,resolveResume,withPresetHeadline } from '../lib/variants.ts';
 import { languageName } from '../components/LanguageBar.tsx';
 import { PreviewViewSelectors } from '../components/PreviewViewSelectors.tsx';
 import { TranslationTab } from '../components/TranslationTab.tsx';
@@ -772,7 +773,7 @@ export default function Editor({ resumeId }: {resumeId:string}) {
         <div id="editor-workspace-panel" role="tabpanel" aria-labelledby={`editor-tab-${activeView}`} className={cn('editor-workspace light-panel min-h-0 min-w-0 border-r border-border bg-card', previewOnly ? 'hidden lg:block' : 'block')}>
           {activeView === 'translate' ? <TranslationTab FieldInput={VersionFieldInput} />
             : activeView === 'template' ? <TemplateStylePanel resume={resume} settings={settings} onSettings={setSettings} />
-            : activeView === 'check' ? <ResumeCheckPanel ats={atsEstimate} onFix={fix => { if (fix.view) selectView(fix.view); else if (fix.locate) locateFromPreview(fix.locate); }} scopeNote={translatedLocales.length > 0 ? t('This checks the {language} source text of your resume, not its translations.', { language: languageName(sourceLocale) }) : undefined} resume={resume} onLocate={locateFromPreview} onAddSection={type => { const section = resume.sections.find(value => value.type === type); if (section) { updateSection(section.id, { visible: true }); locateFromPreview(section.items[0]?.id || addItem(section)); } else locateFromPreview(addSection(type)); }} />
+            : activeView === 'check' ? <ResumeCheckPanel ats={atsEstimate} onFix={fix => { if (fix.view) selectView(fix.view); else if (fix.locate) locateFromPreview(fix.locate); }} scopeNote={translatedLocales.length > 0 ? t('This checks the {language} source text of your resume, not its translations.', { language: languageName(sourceLocale) }) : undefined} resume={withPresetHeadline(resume, presetId)} onLocate={locateFromPreview} onAddSection={type => { const section = resume.sections.find(value => value.type === type); if (section) { updateSection(section.id, { visible: true }); locateFromPreview(section.items[0]?.id || addItem(section)); } else locateFromPreview(addSection(type)); }} />
             : activeView === 'share' ? <ResumeSharePanel summary={exportSummary} key={pdfKey} url={shareUrl} onShare={handleShare} onExport={handleExport} isExporting={isExporting} />
             : <EditorPanel resume={resume} activeItemId={activeItemId} onProfile={updateProfile} onAvatar={handleAvatar} onSection={updateSection} onItem={updateItem} onAddItem={section => locateFromPreview(addItem(section))} onAddSection={type => locateFromPreview(addSection(type))} onDeleteSection={deleteSection} onDeleteItem={deleteItem} onMoveSection={moveSection} onActiveItem={setActiveItemId} onCheck={handleCheck} />}
         </div>
@@ -892,8 +893,8 @@ function FontPicker({ value, onChange, className, selectClassName, ariaLabel = '
 
 function EditorPanel({ resume, activeItemId, onProfile, onAvatar, onSection, onItem, onAddItem, onAddSection, onDeleteSection, onDeleteItem, onMoveSection, onActiveItem, onCheck }: {resume:Resume;activeItemId?:string | null;onProfile:(field:keyof ResumeProfile,value:string) => void;onAvatar:(file:File | undefined) => void;onSection:(id:string,patch:Partial<ResumeSectionData>) => void;onItem:(sectionId:string,itemId:string,patch:Partial<ResumeItemData>) => void;onAddItem:(section:ResumeSectionData) => void;onAddSection:(type?:SectionType) => void;onDeleteSection:(id:string) => void;onDeleteItem:(sectionId:string,itemId:string) => void;onMoveSection:(id:string,direction:number) => void;onActiveItem:(id:string) => void;onCheck:() => void}) {
   const { lang, t } = useTheme();
-  const stats = getResumeStats(resume);
   const variants = useVariants();
+  const stats = getResumeStats(withPresetHeadline(resume, variants?.presetId));
   return (
     <section className="editor-content-panel" aria-label={t('Resume editor')}>
       <div className="editor-content-heading"><h2>{workspaceText(lang, 'content')}</h2><p>{visualText(lang, 'contentHelp')}</p></div>
@@ -1011,20 +1012,17 @@ function SettingSlider({ label, value, min, max, step, suffix = '', onChange }: 
 function ProfileEditor({ profile, onProfile, onAvatar }: {profile:ResumeProfile;onProfile:(field:keyof ResumeProfile,value:string) => void;onAvatar:(file:File | undefined) => void}) {
   const { lang, t } = useTheme();
   const avatarSrc = resolveResumeAvatar(profile.avatar);
-  const variants = useVariants();
-  const preset = variants?.presets.find(candidate => candidate.id === variants.presetId);
   return <section className="editor-profile">
     <h2>{t('Profile information')}</h2>
     <div className="editor-photo-row"><img src={avatarSrc} alt={t('Profile photo')} /><label className="editor-photo-control">{visualText(lang, 'photo')}<input aria-label={visualText(lang, 'photo')} type="file" accept="image/*" onChange={event => onAvatar(event.target.files?.[0])} /></label><span className="text-xs text-muted-foreground">{t('Photo optional')}</span></div>
     <FieldGroup className="editor-profile-fields">
       <Field label={t('Name')} value={profile.name} onChange={value => onProfile('name', value)} />
-      <Field label={t('Target role')} value={profile.headline} onChange={value => onProfile('headline', value)} />
+      <TargetRoleField value={profile.headline} onChange={value => onProfile('headline', value)} />
       <Field label={t('Email')} value={profile.email} onChange={value => onProfile('email', value)} />
       <Field label={t('Phone')} value={profile.phone} onChange={value => onProfile('phone', value)} />
       <Field label={t('Personal website')} value={profile.website} onChange={value => onProfile('website', value)} />
       <Field label={t('Current city')} value={profile.city} onChange={value => onProfile('city', value)} />
     </FieldGroup>
-    {preset && <PresetHeadlineField preset={preset} defaultHeadline={profile.headline} />}
     <details className="editor-profile-extra"><summary>{t('Additional details')}</summary><FieldGroup className="editor-profile-fields">
       <Field label={t('Date of birth')} value={profile.birthday} onChange={value => onProfile('birthday', value)} />
       <Field label={t('Current status')} value={profile.status} onChange={value => onProfile('status', value)} />
@@ -1032,14 +1030,28 @@ function ProfileEditor({ profile, onProfile, onAvatar }: {profile:ResumeProfile;
   </section>;
 }
 
-/** The target role of the active preset, next to the profile's: left empty, the preset shows the profile's. */
-function PresetHeadlineField({ preset, defaultHeadline }: {preset:Preset;defaultHeadline:string}) {
+/**
+ * The one "Target role" field. While a preset is active it edits that preset's role: left
+ * empty, it shows the profile's in grey, which is what the preset then prints.
+ */
+function TargetRoleField({ value, onChange }: {value:string;onChange:(value:string) => void}) {
   const { t } = useTheme();
   const variants = useVariants();
-  return <div className="mt-3 flex flex-col gap-1 rounded-md border border-primary/30 bg-primary/5 p-2">
-    <Field label={t('Target role in the preset "{name}"', { name: preset.name })} value={preset.headline ?? ''} placeholder={defaultHeadline} onChange={value => variants?.setPresetHeadline(value)} />
-    <p className="text-xs leading-5 text-muted-foreground">{t('Leave empty to show the default target role above.')}</p>
-  </div>;
+  const id = useId();
+  const input = useRef<HTMLInputElement | null>(null);
+  const preset = variants?.presets.find(candidate => candidate.id === variants.presetId);
+  if (!preset) return <Field label={t('Target role')} value={value} onChange={onChange} />;
+  const label = `${t('Target role')} · ${preset.name}`;
+  const reset = () => { variants?.setPresetHeadline(''); input.current?.focus(); };
+  return <FormField className="editor-field editor-preset-field">
+    <div className="editor-preset-label">
+      <FieldLabel htmlFor={id} title={label}>{label}</FieldLabel>
+      {preset.headline && <button type="button" aria-label={t('Use the default target role')} title={t('Use the default target role')} onClick={reset}><RotateCcw size={12} /></button>}
+    </div>
+    <input ref={input} id={id} className="text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15" aria-label={label} aria-describedby={`${id}-hint`}
+      value={preset.headline ?? ''} placeholder={value} onChange={event => variants?.setPresetHeadline(event.target.value)} />
+    <p id={`${id}-hint`} className="text-[11px] leading-4 text-muted-foreground">{t('Empty: the default role, editable under "Full resume (no preset)".')}</p>
+  </FormField>;
 }
 
 function SectionEditor({ section, index, total, activeItemId, onSection, onItem, onAddItem, onDeleteSection, onDeleteItem, onMoveSection, onActiveItem }: {section:ResumeSectionData;index:number;total:number;activeItemId?:string | null;onSection:(id:string,patch:Partial<ResumeSectionData>) => void;onItem:(sectionId:string,itemId:string,patch:Partial<ResumeItemData>) => void;onAddItem:(section:ResumeSectionData) => void;onDeleteSection:(id:string) => void;onDeleteItem:(sectionId:string,itemId:string) => void;onMoveSection:(id:string,direction:number) => void;onActiveItem:(id:string) => void}) {

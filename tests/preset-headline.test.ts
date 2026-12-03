@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_SETTINGS } from '../src/data.ts';
 import { createBackup, readBackup } from '../src/lib/resume-transfer.ts';
+import { runChecks } from '../src/lib/ai-check.ts';
 import { buildShareDocument } from '../src/lib/share.ts';
 import { markTranslationCurrent, setPresetHeadlineTranslation, setProfileTranslation, writeTranslationRow } from '../src/lib/translation-edit.ts';
 import { buildTranslationRows } from '../src/lib/translation-rows.ts';
 import { isResume } from '../src/lib/validation.ts';
 import { createPreset, deletePreset, duplicatePreset, pruneVariants, setPresetHeadline } from '../src/lib/variants-edit.ts';
-import { resolveResume } from '../src/lib/variants.ts';
+import { resolveResume, withPresetHeadline } from '../src/lib/variants.ts';
 import type { Resume } from '../src/types.ts';
 
 function resume(): Resume {
@@ -168,4 +169,20 @@ test('malformed preset roles are rejected', () => {
   ];
   for (const value of broken) assert.equal(isResume(value), false);
   assert.ok(isResume(resume()));
+});
+
+test("the editor's own tools read the role of the active preset, in the source language", () => {
+  const doc = resume();
+  assert.equal(withPresetHeadline(doc, 'backend').profile.headline, 'Backend engineer');
+  assert.equal(doc.profile.headline, 'Software engineer', 'the stored resume is not touched');
+  for (const presetId of ['plain', 'unknown', null, undefined]) assert.equal(withPresetHeadline(doc, presetId), doc);
+});
+
+test('the check no longer asks for a target role that the active preset provides', () => {
+  const doc = resume();
+  doc.profile.headline = '';
+  const asksForRole = (value: Resume) => JSON.stringify(runChecks(value)).includes('Add a target role');
+  assert.equal(asksForRole(withPresetHeadline(doc, null)), true);
+  assert.equal(asksForRole(withPresetHeadline(doc, 'plain')), true);
+  assert.equal(asksForRole(withPresetHeadline(doc, 'backend')), false);
 });
